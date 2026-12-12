@@ -1,3 +1,10 @@
+## 2026-12-12 - PvP Supporter 1.1.0.19
+
+- Release https://github.com/Roxyz0501/PvPSupporter/releases/tag/v1.1.0.19 at 719126fdbdbf1f34331133907e76f77b2cb6a1d2. Anonymous ZIP, DLL, manifest, eight entries, repository and PNG verified. ZIP 229153 bytes, SHA256 75EF96025F8B1483D9E2A327B9E4D71ED50C2117A88FF0170AEE21F8C7AEDE6C.
+- Shared index 1008c83981b3f5421c24e84f06770539d56dc851 verified on the commit and main. Updated the PvP Supporter entry and preserved all 18 other entries.
+- Reduced allocation in the simulated 72-actor HUD from 13,409 to 3,344 B/frame. Empty LB sampler over 12,000 ticks went from 3,056,000 to 184,000 B with the same 1,000 gauge reads and zero player enumerations. See VALIDATION.md for conditions. All 77 rendered images matched. Shared template and copy hashes unchanged.
+- Release build zero warnings/errors. 1,204 managed checks, 162 host checks, 2,791 Ledger checks, 507 standard UI frames and additional HUD regressions passed. Live PvP CPU and FPS unmeasured.
+
 ## 2026-11-23 - PvP Supporter 1.1.0.18
 
 - Incorporated the canonical StandardPluginInfo.cs and StandardPluginTabs.cs unchanged. No external Dalamud plugin dependencies. The settings window passes a null info callback with zero definitions. Existing settings views matched the prior release in five pixel comparisons. 802 managed checks and 507 headless UI frames passed. Release build zero warnings/errors.
