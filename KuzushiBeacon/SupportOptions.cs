@@ -53,7 +53,9 @@ public static class FeatureCatalog
         new(100,7,"処理別の負荷表示","Processing-stage performance metrics")
     ];
     public static readonly IReadOnlyDictionary<int,Feature> ById=All.ToDictionary(f=>f.Id);
-    public static string Name(int id, string? language) => All.FirstOrDefault(f => f.Id == id) is { } f ? language == "ja" ? f.Japanese : f.English : id.ToString();
+    public static string Name(int id, string? language) => ById.TryGetValue(id, out var feature)
+        ? language == "ja" ? feature.Japanese : feature.English
+        : id.ToString();
     public static string Group(int id, string? language) => (language == "ja"
         ? new[] { "対象選択", "攻撃機会", "崩し・侍", "生存支援", "味方・位置取り", "通知・表示", "振り返り", "軽量化・検証" }
         : new[] { "Targeting", "Opportunities", "Samurai", "Survival", "Allies", "Alerts / display", "Review", "Performance" })[id];
@@ -141,10 +143,11 @@ public sealed class SupportOptions
         || KuzushiVisible(full)&&WorkEnabled(31) || full&&AnyWork(40,41,88,89));
     public bool NeedsEnemyStatuses(bool legacy,bool full=true,bool samurai=true) => legacy || !On(96) || NeedsKuzushiActors(full,samurai)
         || (ExcludeGuard||ExcludeInvulnerable) && (NeedsAreaComparison||AnyWork(20,21,29));
-    public bool NeedsOtherActors(bool legacy,bool full=true,bool samurai=true,bool tracking=true,bool healing=true) => legacy || NeedsKuzushiActors(full,samurai)
+    public bool NeedsCurrentTarget => AnyWork(16,17,19,20,21,23,27,28,71,73);
+    public bool NeedsOtherActors(bool legacy,bool full=true,bool samurai=true,bool tracking=true,bool healing=true,bool hasTarget=true) => legacy || NeedsKuzushiActors(full,samurai)
         || tracking&&AnyWork(67,68,83) || healing&&WorkEnabled(59)
-        || AnyWork(16,17,19,20,21,22,23,24,27,28,29,
-            56,57,58,61,62,63,64,65,66,69,71,73,74,75,92);
+        || hasTarget&&AnyWork(16,17,19,20,21,71,73)
+        || AnyWork(22,23,24,27,28,29,56,57,58,61,62,63,64,65,66,69,74,75,92);
     public bool NeedsAreaComparison => AnyWork(22,23,24);
     public bool NeedsLb(bool samurai) => AnyWork(39,87) || samurai && AnyWork(40,41,88,89);
     public bool HasVisualFeatures(bool full) => FeatureCatalog.All.Any(f => f.Id is >=16 and <=75
@@ -155,15 +158,14 @@ public sealed class SupportOptions
     public int SnapshotInterval(bool legacy,int legacyInterval) => legacy?Math.Min(UpdateMs,legacyInterval):UpdateMs;
     public bool On(int id, bool? large = null)
     {
+        var set = id == 77 ? Features : ActiveFeatures(large);
+        if (!set.Contains(id)) return false;
         if(id==32&&!ActiveFeatures(large).Contains(31))return false;
         if(id is 31 or 32 && (!KuzushiDisplay||!OwnKuzushiDisplay))return false;
         if(id==36&&!KuzushiDisplay)return false;
         if(id is 41 or 43 or 44 or 45 && !ZantetsukenSupport)return false;
         if(id is 33 or 35 or 40 && !SamuraiNotifications)return false;
-        var feature = FeatureCatalog.ById.GetValueOrDefault(id);
-        if (feature is null || DisabledGroups.Contains(feature.Group)) return false;
-        var set = id == 77 ? Features : ActiveFeatures(large);
-        return set.Contains(id);
+        return FeatureCatalog.ById.TryGetValue(id, out var feature) && !DisabledGroups.Contains(feature.Group);
     }
     public bool NeedsMonitor => NeedsOverlay || AnyWork(60,87,88,89,92,93);
     public static float JobRange(uint job, float melee, float ranged)

@@ -12,6 +12,33 @@ public readonly record struct Observation(Actor Actor, uint Hp, uint MaxHp, floa
 public readonly record struct Coverage(Observation Center, int Count, int LowCount);
 public static class SupportMath
 {
+    public static void AddAttackCandidate(List<Observation> lowest, Observation candidate)
+    {
+        // Keep the first three in stable HP order, including ties at the cutoff.
+        var index = 0;
+        while (index < lowest.Count && lowest[index].Hp <= candidate.Hp) index++;
+        if (index >= 3) return;
+        if (lowest.Count == 3) lowest.RemoveAt(2);
+        lowest.Insert(index, candidate);
+    }
+
+    public static Observation? MostFocused(List<Observation> actors, Dictionary<ulong,int> allyVotes)
+    {
+        if (allyVotes.Count == 0) return null;
+        Observation? best = null;
+        var maximum = 0;
+        foreach (var actor in actors)
+        {
+            if (!actor.Enemy || !allyVotes.TryGetValue(actor.Actor.ObjectId, out var count)) continue;
+            if (count > maximum || count == maximum && actor.Actor.EntityId < best?.Actor.EntityId)
+            {
+                best = actor;
+                maximum = count;
+            }
+        }
+        return best;
+    }
+
     public static bool ObserveApproach(Dictionary<ulong,float> distances,ulong target,float distance)
     {
         var approaching = distances.TryGetValue(target,out var previous) && distance<=10 && distance+.2f<previous;

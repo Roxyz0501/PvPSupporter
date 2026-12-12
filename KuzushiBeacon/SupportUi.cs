@@ -8,6 +8,11 @@ namespace KuzushiBeacon;
 public sealed partial class Plugin
 {
     private readonly List<Vector2> occupiedLabels=[];
+    private readonly List<string> hudRows = new(30);
+    private readonly record struct LabelTarget(int Index, bool Own, bool Other, bool Best, bool LowHp, bool Focus, bool Tracked);
+    private readonly List<LabelTarget> labelTargets = [];
+    private double labelSnapshotAt;
+    private ulong labelTrackedAlly;
     private int selectedSettingsPage;
     private void DrawSettingsNavigation()
     {
@@ -301,12 +306,51 @@ public sealed partial class Plugin
                 ImGui.TextWrapped($"HP {state.Hp} / MP {state.Mp} · "+string.Join(", ",state.Controls.Select(id=>StatusRules.Label(id,config.Language=="ja"))));
         }
     }
+    private void RefreshLabelTargets()
+    {
+        // /pvptrack can change between samples. Settings and profile changes also invalidate this list.
+        if (labelSnapshotAt == supportAt && labelTrackedAlly == trackedAlly) return;
+        labelSnapshotAt = supportAt;
+        labelTrackedAlly = trackedAlly;
+        labelTargets.Clear();
+        var own = S.KuzushiVisible(fullLb) && On(31);
+        var other = S.KuzushiVisible(fullLb) && On(36);
+        var best = fullLb && recommended.HasValue && Work(41);
+        var lowHp = On(69);
+        var focus = focusedEnemy.HasValue && On(74);
+        var track = trackedAlly != 0 && (On(67) || On(83));
+        if (!(own || other || best || lowHp || focus || track)) return;
+
+        for (var i = 0; i < observations.Count; i++)
+        {
+            var item = observations[i];
+            var id = item.Actor.ObjectId;
+            var included = item.Eligible(S.ZantetsukenExcludeGuard, S.ZantetsukenExcludeInvulnerable);
+            var showOwn = own && included && item.OwnKuzushi > 0;
+            var showOther = other && included && item.OtherKuzushi > 0;
+            var showBest = best && included && id == recommended?.ObjectId && item.OwnKuzushi > 0;
+            var showLow = lowHp && item.Ally && item.Percent <= S.LowHpPercent;
+            var showFocus = focus && id == focusedEnemy?.Actor.ObjectId;
+            var showTracked = track && item.Ally && id == trackedAlly;
+            if (showOwn || showOther || showBest || showLow || showFocus || showTracked)
+                labelTargets.Add(new(i, showOwn, showOther, showBest, showLow, showFocus, showTracked));
+        }
+    }
+
+    private bool OverlapsLabel(Vector2 anchor, float spacing)
+    {
+        foreach (var point in occupiedLabels)
+            if (Math.Abs(point.X - anchor.X) < 100 && Math.Abs(point.Y - anchor.Y) < spacing)
+                return true;
+        return false;
+    }
+
     private void DrawSupportOverlay()
     {
-        if(!MonitoringAllowed()||!supportOverlayRequested)return;
+        if(!supportOverlayRequested||!MonitoringAllowed())return;
         var now=Now;
-        PlayAlerts(now);
-        if(!(fullLb?visualWithLb:visualWithoutLb)&&(alerts.Count==0||!alerts.Any(a=>Work(a.Key)&&a.Value.Until>now)))return;
+        CollectAlerts(now);
+        if(!(fullLb?visualWithLb:visualWithoutLb)&&visibleAlerts.Count==0)return;
         if(supportAt==0||now-supportAt>(On(98)?S.StaleSeconds:2))return;
         var player=objects.LocalPlayer;
         if(player==null||!player.IsValid())return;
@@ -314,27 +358,48 @@ public sealed partial class Plugin
         using var font=fonts.Push(config.Language);
         var draw=ImGui.GetForegroundDrawList();
         var good=ImGui.ColorConvertFloat4ToU32(S.GoodColor);var bad=ImGui.ColorConvertFloat4ToU32(S.BadColor);var other=ImGui.ColorConvertFloat4ToU32(S.OtherColor);
-        var rows=new List<string>();occupiedLabels.Clear();int drawn=0;
-        void Row(int id,string value){if(On(id))rows.Add(FeatureCatalog.Name(id,config.Language)+": "+value);}
+        var rows=hudRows;
+        rows.Clear();
+        for(int i=0;i<Math.Min(3,visibleAlerts.Count);i++)rows.Add(visibleAlerts[i].Text);
+        occupiedLabels.Clear();
+        int drawn=0;
+        var maxDraw = On(97) ? S.MaxDraw : 100;
+        var avoidOverlap = On(84);
+        var scaleByDistance = On(85);
+        void Row(int id,string value) => rows.Add(FeatureCatalog.Name(id,config.Language)+": "+value);
         void LabelAt(Vector3 position,string text,uint color,float distance=0,float? textSize=null)
         {
-            if(drawn>=(On(97)?S.MaxDraw:100)||!Project(position,out var anchor))return;
-            if(On(84))for(int pass=0;pass<8&&occupiedLabels.Any(p=>Math.Abs(p.X-anchor.X)<100&&Math.Abs(p.Y-anchor.Y)<(textSize??S.TextSize)+4);pass++)anchor.Y-=(textSize??S.TextSize)+4;
-            occupiedLabels.Add(anchor);drawn++;
-            var size=(textSize??S.TextSize)*(On(85)?Math.Clamp(1-distance/150,.55f,1):1);
+            if(drawn>=maxDraw||!Project(position,out var anchor))return;
+            if(avoidOverlap)
+            {
+                var spacing = (textSize ?? S.TextSize) + 4;
+                for(int pass=0;pass<8 && OverlapsLabel(anchor,spacing);pass++)anchor.Y-=spacing;
+                occupiedLabels.Add(anchor);
+            }
+            drawn++;
+            var size=(textSize??S.TextSize)*(scaleByDistance?Math.Clamp(1-distance/150,.55f,1):1);
             draw.AddText(ImGui.GetFont(),size,anchor+Vector2.One,0xFF000000,text);draw.AddText(ImGui.GetFont(),size,anchor,color,text);
         }
         var detail=!On(78)||(player.StatusFlags&StatusFlags.InCombat)!=0;
         if(detail&&!player.IsDead)
         {
-            var range=SupportOptions.JobRange(player.ClassJob.RowId,S.MeleeRange,S.RangedRange);
-            if(On(18))DrawWorldRing(draw,player.Position,range+player.HitboxRadius,good);
+            RefreshLabelTargets();
+            var drawRange = On(18);
+            var showDistance = currentObservation is { } target && (On(16) || On(17) || On(71) && target.Ally);
+            var needDistance = drawRange || showDistance || attackCandidates.Count > 0 || labelTargets.Count > 0;
+            var needPosition = needDistance || On(56) && S.FocusOverhead || On(66) && nearbyAllies > 0 || On(75) && retreatDirection != Vector3.Zero;
+            var origin = needPosition ? player.Position : default;
+            var radius = needDistance ? player.HitboxRadius : 0;
+            var range = drawRange || showDistance ? SupportOptions.JobRange(player.ClassJob.RowId,S.MeleeRange,S.RangedRange) : 0;
+            if(drawRange)DrawWorldRing(draw,origin,range+radius,good);
             if(currentObservation is {} current)
             {
-                var distance=current.Distance(player.Position,player.HitboxRadius);
-                if(On(16)||On(17)||On(71)&&current.Ally)
+                if(showDistance)
+                {
+                    var distance=current.Distance(origin,radius);
                     LabelAt(current.Actor.Position+Vector3.UnitY*3,$"{distance:F1} m"+(On(82)?distance<=(current.Ally?S.AllyRange:range)?" [+]":" [!]":""),
                         (On(17)||On(71))&&distance>(current.Ally?S.AllyRange:range)?bad:good,distance);
+                }
                 if(On(19))DrawWorldRing(draw,current.Actor.Position,S.AreaRadius,other);
                 var coverage=currentCoverage;
                 if(On(20))Row(20,coverage.Count.ToString());if(On(21))Row(21,coverage.LowCount.ToString());
@@ -342,41 +407,40 @@ public sealed partial class Plugin
                 if(On(27))Row(27,$"{Math.Max(0,-current.HpRate):F0} HP/s");
                 if(On(28)&&current.Healed)LabelAt(current.Actor.Position+Vector3.UnitY*3.5f,L("回復 ↑","Healed ↑"),good);
             }
-            if(On(22))foreach(var c in areaCandidates.Take(3))
-                LabelAt(c.Center.Actor.Position+Vector3.UnitY*3.5f,$"AOE {c.Count}"+(coveragePartial?" *":""),other);
-            if(On(29))foreach(var c in attackCandidates)
-                rows.Add($"HP {c.Hp} · {c.Distance(player.Position,player.HitboxRadius):F1}m · {(c.Guard?"Guard ":"")}{(c.Invulnerable?"Invulnerable":"")}"+
-                    (On(30)?L(" · HP順 / 射程内"," · HP order / in range"):""));
-            var actorLabels = S.KuzushiVisible(fullLb)&&(On(31)||On(36)) || fullLb&&recommended.HasValue&&Work(41)
-                || On(69) || focusedEnemy.HasValue&&On(74) || trackedAlly!=0&&(On(67)||On(83));
-            if(actorLabels) foreach(var o in observations)
+            if(On(22))for(int i=0;i<Math.Min(3,areaCandidates.Count);i++)
             {
-                var distance=o.Distance(player.Position,player.HitboxRadius);
-                var included=o.Eligible(S.ZantetsukenExcludeGuard,S.ZantetsukenExcludeInvulnerable);
-                if(included&&S.KuzushiVisible(fullLb))
+                var c=areaCandidates[i];
+                LabelAt(c.Center.Actor.Position+Vector3.UnitY*3.5f,$"AOE {c.Count}"+(coveragePartial?" *":""),other);
+            }
+            if(On(29))foreach(var c in attackCandidates)
+                rows.Add($"HP {c.Hp} · {c.Distance(origin,radius):F1}m · {(c.Guard?"Guard ":"")}{(c.Invulnerable?"Invulnerable":"")}"+
+                    (On(30)?L(" · HP順 / 射程内"," · HP order / in range"):""));
+            var age = now - supportAt;
+            foreach(var label in labelTargets)
+            {
+                var o=observations[label.Index];
+                var distance=scaleByDistance||label.Tracked ? o.Distance(origin,radius) : 0;
+                if(label.Own&&o.OwnKuzushi>age)
                 {
-                    if(o.OwnKuzushi>now-supportAt&&On(31))
-                    {
-                        var remaining=Math.Max(0,o.OwnKuzushi-(now-supportAt));
-                        var color=ImGui.ColorConvertFloat4ToU32(On(32)&&remaining<=S.ExpiringSeconds?S.ExpiringColor:S.TimerColor);
-                        LabelAt(o.Actor.Position+Vector3.UnitY*S.TimerHeight,$"{L("崩し","Kuzushi")} {remaining:F1}s",color,distance,S.TimerSize);
-                    }
-                    if(On(36)&&o.OtherKuzushi>now-supportAt)LabelAt(o.Actor.Position+Vector3.UnitY*3.6f,L("他の侍 ◇","Other SAM ◇"),other,distance);
+                    var remaining=o.OwnKuzushi-age;
+                    var color=ImGui.ColorConvertFloat4ToU32(On(32)&&remaining<=S.ExpiringSeconds?S.ExpiringColor:S.TimerColor);
+                    LabelAt(o.Actor.Position+Vector3.UnitY*S.TimerHeight,$"{L("崩し","Kuzushi")} {remaining:F1}s",color,distance,S.TimerSize);
                 }
-                if(included&&fullLb&&On(41)&&recommended?.ObjectId==o.Actor.ObjectId&&o.OwnKuzushi>now-supportAt&&drawn<(On(97)?S.MaxDraw:100))
+                if(label.Other&&o.OtherKuzushi>age)LabelAt(o.Actor.Position+Vector3.UnitY*3.6f,L("他の侍 ◇","Other SAM ◇"),other,distance);
+                if(label.Best&&o.OwnKuzushi>age&&drawn<maxDraw)
                 {
                     if(S.BestMarker||S.BestLine)drawn++;
                     if(S.BestMarker&&Project(o.Actor.Position+Vector3.UnitY*S.BestMarkerHeight,out var bestHead))
                         DrawMarker(draw,bestHead,S.BestMarkerSize,ImGui.ColorConvertFloat4ToU32(S.BestMarkerColor),S.BestMarkerColor.W);
-                    if(S.BestLine&&Project(player.Position+Vector3.UnitY*S.BestLineHeight,out var bestFrom)&&Project(o.Actor.Position+Vector3.UnitY*S.BestLineHeight,out var bestTo))
+                    if(S.BestLine&&Project(origin+Vector3.UnitY*S.BestLineHeight,out var bestFrom)&&Project(o.Actor.Position+Vector3.UnitY*S.BestLineHeight,out var bestTo))
                         draw.AddLine(bestFrom,bestTo,ImGui.ColorConvertFloat4ToU32(S.BestLineColor),S.BestLineWidth);
                 }
-                if(On(69)&&o.Ally&&o.Percent<=S.LowHpPercent)LabelAt(o.Actor.Position+Vector3.UnitY*3,$"+ {o.Percent:F0}%",good,distance);
-                if(On(74)&&focusedEnemy?.Actor.ObjectId==o.Actor.ObjectId)LabelAt(o.Actor.Position+Vector3.UnitY*4,L("集中対象 ◎","Focused ◎"),other,distance);
-                if(o.Ally&&o.Actor.ObjectId==trackedAlly)
+                if(label.LowHp)LabelAt(o.Actor.Position+Vector3.UnitY*3,$"+ {o.Percent:F0}%",good,distance);
+                if(label.Focus)LabelAt(o.Actor.Position+Vector3.UnitY*4,L("集中対象 ◎","Focused ◎"),other,distance);
+                if(label.Tracked)
                 {
                     if(On(67))LabelAt(o.Actor.Position+Vector3.UnitY*3,$"◇ {distance:F1}m",other,distance);
-                    if(On(83)&&!OnScreen(o.Actor.Position))DrawDirection(draw,player.Position,o.Actor.Position,other,"◇");
+                    if(On(83)&&!OnScreen(o.Actor.Position))DrawDirection(draw,origin,o.Actor.Position,other,"◇");
                 }
             }
             if(coveragePartial)rows.Add(L("* 処理予算内で調べた候補のみ（全対象の最適値ではありません）","* Partial candidates within the processing budget; not a global optimum"));
@@ -387,13 +451,13 @@ public sealed partial class Plugin
             if(On(53)&&selfControls.Any(c=>c.Purify))rows.Add(L("浄化対象あり !","Purifiable effect !"));
             if(On(54))foreach(var control in selfControls)rows.Add($"{StatusRules.Label(control.Id,config.Language=="ja")}: {Math.Max(0,control.Seconds-(now-supportAt)):F1}s");
             if(On(55))Row(55,$"{resilience:F1}s");if(S.FocusHud)if(On(56))Row(56,focusEnemies.ToString());
-            if(On(56)&&S.FocusOverhead)LabelAt(player.Position+Vector3.UnitY*S.FocusHeight,string.Format(T("FocusCountText"),focusEnemies),ImGui.ColorConvertFloat4ToU32(S.FocusColor),0,S.FocusSize);if(On(61))Row(61,nearbyAllies.ToString());if(On(62))Row(62,L($"味方 {nearbyAllies} / 敵 {nearbyEnemies}",$"Allies {nearbyAllies} / Enemies {nearbyEnemies}"));
+            if(On(56)&&S.FocusOverhead)LabelAt(origin+Vector3.UnitY*S.FocusHeight,string.Format(T("FocusCountText"),focusEnemies),ImGui.ColorConvertFloat4ToU32(S.FocusColor),0,S.FocusSize);
+            if(On(61))Row(61,nearbyAllies.ToString());
+            if(On(62))Row(62,config.Language=="ja" ? $"味方 {nearbyAllies} / 敵 {nearbyEnemies}" : $"Allies {nearbyAllies} / Enemies {nearbyEnemies}");
             if(On(64))Row(64,float.IsPositiveInfinity(nearestAlly)?"—":$"{nearestAlly:F1}m");if(On(73))Row(73,sharedTarget.ToString());
-            if(On(66)&&nearbyAllies>0)DrawDirection(draw,player.Position,allyCenter,good,"+");
-            if(On(75)&&retreatDirection!=Vector3.Zero)DrawDirection(draw,player.Position,player.Position+retreatDirection*10,other,"~");
+            if(On(66)&&nearbyAllies>0)DrawDirection(draw,origin,allyCenter,good,"+");
+            if(On(75)&&retreatDirection!=Vector3.Zero)DrawDirection(draw,origin,origin+retreatDirection*10,other,"~");
         }
-        if(NotificationsAllowed)
-            rows.InsertRange(0,(On(79)?alerts.OrderByDescending(a=>a.Value.Priority):alerts.OrderBy(a=>a.Key)).Where(a=>On(a.Key)&&a.Value.Until>now).Take(3).Select(a=>"! "+a.Value.Text));
         if(rows.Count>0)
         {
             ImGui.SetNextWindowBgAlpha(.65f);
@@ -401,7 +465,7 @@ public sealed partial class Plugin
             if(ImGui.Begin("PvP Supporter HUD###SupportHud",ImGuiWindowFlags.AlwaysAutoResize|ImGuiWindowFlags.NoTitleBar|ImGuiWindowFlags.NoFocusOnAppearing|ImGuiWindowFlags.NoNav))
             {
                 ImGui.SetWindowFontScale(S.TextSize/ImGui.GetFontSize());
-                foreach(var row in rows.Take(30))ImGui.TextUnformatted(row);
+                for(int i=0;i<Math.Min(30,rows.Count);i++)ImGui.TextUnformatted(rows[i]);
                 ImGui.SetWindowFontScale(1);
             }
             ImGui.End();

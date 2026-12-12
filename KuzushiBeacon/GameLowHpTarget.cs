@@ -8,10 +8,11 @@ namespace KuzushiBeacon;
 
 internal sealed class GameLowHpTarget(IClientState client, IObjectTable objects, ITargetManager targets)
 {
-    internal static unsafe bool Enemy(IPlayerCharacter player)
-        => ActionManager.ClassifyTarget((NativeCharacter*)player.Address) == ActionManager.TargetCategory.Enemy;
-    internal static unsafe bool Ally(IPlayerCharacter player)
-        => ActionManager.ClassifyTarget((NativeCharacter*)player.Address) is ActionManager.TargetCategory.Party or ActionManager.TargetCategory.Alliance;
+    internal static unsafe ActionManager.TargetCategory Category(IPlayerCharacter player)
+        => ActionManager.ClassifyTarget((NativeCharacter*)player.Address);
+    internal static bool Enemy(IPlayerCharacter player) => Category(player) == ActionManager.TargetCategory.Enemy;
+    internal static bool Ally(IPlayerCharacter player)
+        => Category(player) is ActionManager.TargetCategory.Party or ActionManager.TargetCategory.Alliance;
     public string LastReason { get; private set; } = "";
     public IPlayerCharacter? LastSelection { get; private set; }
     public bool Select(float range, SupportOptions? options = null, Func<Vector3,bool>? visible = null, bool nearest = false, bool ally = false)

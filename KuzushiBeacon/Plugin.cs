@@ -227,6 +227,7 @@ public sealed partial class Plugin : IDalamudPlugin
             {
                 if (disposed) return; // Unloaded before the queued first tick.
                 ReconcileLedger();
+                labelSnapshotAt = 0;
                 var rangeEnabled = !faulted && config.Enabled && S.ZantetsukenSupport && S.ShowZantetsukenRange
                     && !S.DisabledGroups.Contains(2) && client.IsLoggedIn && client.IsPvPExcludingDen;
                 // Job 0 can occur briefly during zoning. Resolve it when the player becomes available.
@@ -303,14 +304,13 @@ public sealed partial class Plugin : IDalamudPlugin
         {
             if (!MonitoringAllowed()) { Stop(); return; }
             var updateAt=Now;
-            if(!(OwnHighlightsEnabled||CountHighlightEnabled)&&updateAt<nextSupport)return;
-            SupportUpdate(updateAt);
-            if(!(OwnHighlightsEnabled||CountHighlightEnabled)||updateAt<nextLegacyUpdate)return;
+            if(updateAt>=nextSupport)SupportUpdate(updateAt);
+            if(updateAt<nextLegacyUpdate||!(OwnHighlightsEnabled||CountHighlightEnabled))return;
             nextLegacyUpdate=updateAt+config.ScanIntervalMs/1000d;
             // LocalPlayer can disappear during zoning. Keep the PvP callback alive
             // so detection resumes without requiring another client-state event.
             var player = objects.LocalPlayer;
-            if (!(OwnHighlightsEnabled||CountHighlightEnabled) || S.DisabledGroups.Contains(2) || player is null || !player.IsValid() || player.ClassJob.RowId != Rules.SamuraiJob || player.IsDead)
+            if (player is null || !player.IsValid() || player.ClassJob.RowId != Rules.SamuraiJob || player.IsDead)
             {
                 tracker.Clear();
                 maximumCount = 0;
@@ -361,7 +361,7 @@ public sealed partial class Plugin : IDalamudPlugin
         try
         {
             DrawSupportOverlay();
-            if (!MonitoringAllowed() || tracker.Targets.Count == 0) return;
+            if (tracker.Targets.Count == 0 || !MonitoringAllowed()) return;
             var player = objects.LocalPlayer;
             if (player is null || !player.IsValid() || player.ClassJob.RowId != Rules.SamuraiJob || player.IsDead || player.EntityId != trackedOwner) return;
             var now = Now;
@@ -376,13 +376,13 @@ public sealed partial class Plugin : IDalamudPlugin
             Vector2 from = default;
             bool fromVisible = config.ShowLine && Project(player.Position + Vector3.UnitY * config.LineHeight, out from);
             if (config.ShowLine && !fromVisible) projectionFailures++;
-            foreach (var target in tracker.Targets)
+            for (var i = 0; i < tracker.Targets.Count; i++)
             {
-                if (now >= target.ExpiresAt) continue;
+                var target = tracker.Targets[i];
+                if (now >= target.ExpiresAt || !eligibleHighlights.Contains(target.Actor.ObjectId)) continue;
                 var actor = objects[target.Actor.Index];
                 if (actor is null || !actor.IsValid() || actor.EntityId != target.Actor.EntityId
                     || actor.GameObjectId != target.Actor.ObjectId || actor.IsDead || !actor.IsTargetable) continue;
-                if(!eligibleHighlights.Contains(target.Actor.ObjectId))continue;
                 var position = actor.Position;
                 if (Vector3.DistanceSquared(position, player.Position) > config.MaxDistance * config.MaxDistance) continue;
                 if (fromVisible && Project(position + Vector3.UnitY * config.LineHeight, out var to))

@@ -356,6 +356,25 @@ Check(!Zantetsuken.ShowCount(true, 3, 10, 10), "expired snapshot hides count");
     latch.Observe(1,false,6,.5);Check(!latch.Observe(1,true,7,.5)&&latch.Observe(1,true,7.5,.5),"condition rearms after loss");
     Observation O(int id,float x,uint hp,bool enemy=true)=>new(new(id,(uint)id,(ulong)id,new(x,0,0),true,true),hp,100,.5f,enemy,!enemy,0,2,0,false,false,0,false);
     var crowd=new[]{O(2,0,80),O(3,4,20),O(4,5.01f,10),O(5,1,5,false)};
+    var random = new Random(1212);
+    for(int count=0;count<=Tracker.MaxCandidates;count++)
+    {
+        var sample = new List<Observation>();
+        var candidates = new List<Observation>();
+        var votes = new Dictionary<ulong,int>();
+        for(int index=count;index>0;index--)
+        {
+            var item=O(index,0,(uint)random.Next(1,8),index%3!=0) with { Target=(ulong)random.Next(count+1) };
+            sample.Add(item);
+            if(item.Enemy) SupportMath.AddAttackCandidate(candidates,item);
+            if(item.Ally) votes[item.Target]=votes.GetValueOrDefault(item.Target)+1;
+        }
+        Check(candidates.SequenceEqual(sample.Where(o=>o.Enemy).OrderBy(o=>o.Hp).Take(3)), "stable three lowest HP targets");
+        var expected=sample.Where(o=>o.Enemy&&sample.Any(a=>a.Ally&&a.Target==o.Actor.ObjectId))
+            .OrderByDescending(o=>sample.Count(a=>a.Ally&&a.Target==o.Actor.ObjectId)).ThenBy(o=>o.Actor.EntityId)
+            .Select(o=>(Observation?)o).FirstOrDefault();
+        Check(SupportMath.MostFocused(sample,votes)==expected,"focus matches per-enemy counting with deterministic ties");
+    }
     var coverage=SupportMath.Count(crowd[0],crowd,5,30);
     Check(coverage.Count==2&&coverage.LowCount==1,"area geometry excludes allies and counts HP threshold");
     var protectedCrowd = new[]{crowd[0] with {Guard=true},crowd[1] with {Invulnerable=true},crowd[2] with {Actor=crowd[2].Actor with {Position=new(1,0,0),Targetable=false}}};

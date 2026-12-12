@@ -35,6 +35,21 @@ void Check(bool result, string description)
     host.Pvp=false;host.Raise("client:LeavePvP");
     Check(host.Count("ui:Draw")==0,"leaving PvP detaches the range display");
 }
+{
+    var host = new Host { Pvp=true };
+    host.Config.Enabled=false;
+    host.Config.Support.SetAllFeatures(true);
+    host.Config.Support.LedgerEnabled=true;
+    host.Config.Support.ShowZantetsukenRange=true;
+    using var plugin=host.Load();
+    for(int i=0;i<600;i++)
+    {
+        host.Raise("framework:Update",host.Framework);
+        host.Raise("ui:Draw");
+    }
+    Check(host.ObjectReads==0&&host.GaugeReads==0&&host.PlayerEnumerations==0&&host.Errors==0,"disabled plugin does no gameplay reads");
+    Check(host.Count("framework:Update")==0&&host.Count("ui:Draw")==0&&host.Count("chat:LogMessage")==0,"disabled plugin has no monitoring callbacks");
+}
 
 // Real plugin feedback lifecycle, with native receipt replaced only by a value-queue injection.
 {
@@ -129,6 +144,43 @@ foreach (var job in new[]{Rules.SamuraiJob,21u})
     for(int n=0;n<600;n++)host.Raise("framework:Update",host.Framework);
     Check(host.PlayerEnumerations==0 && host.ObjectReads==sampled && host.Errors==0,
         "LB-only display with optimization unchecked does no scan or between-sample reads");
+}
+{
+    var host = new Host { Pvp=true };
+    host.Config.ShowLine=host.Config.ShowMarker=host.Config.ShowMaxCount=false;
+    host.Config.Support.Features=[16,17,19,20,21,71,73,96];
+    using var plugin=host.Load();
+    var sample=typeof(Plugin).GetMethod("SupportUpdate",BindingFlags.NonPublic|BindingFlags.Instance)!.CreateDelegate<Action<double>>(plugin);
+    sample(1);
+    Check(host.PlayerEnumerations==0,"target-only indicators skip the player list without a target");
+    host.TargetSelected=true;
+    sample(2);
+    Check(host.PlayerEnumerations==1,"target indicators resume at the next scheduled sample");
+    host.TargetSelected=false;
+    sample(3);
+    Check(host.PlayerEnumerations==1,"clearing a target suspends target-only scanning");
+    host.Config.Support.Features.Add(27);
+    sample(4);
+    Check(host.PlayerEnumerations==2,"HP rate history continues without a target");
+}
+if(args.Contains("--measure-support"))
+{
+    var host = new Host { Pvp=true };
+    host.Config.ShowLine=host.Config.ShowMarker=host.Config.ShowMaxCount=false;
+    host.Config.Support.Features=[41,96];
+    host.Config.Support.UpdateMs=200;
+    using var plugin=host.Load();
+    var update=typeof(Plugin).GetMethod("SupportUpdate",BindingFlags.NonPublic|BindingFlags.Instance)!.CreateDelegate<Action<double>>(plugin);
+    const int frames=12000;
+    for(int i=0;i<frames;i++)update(1+i/60d);
+    host.GaugeReads=host.ObjectReads=0;
+    var start=System.Diagnostics.Stopwatch.GetTimestamp();
+    var initial=GC.GetAllocatedBytesForCurrentThread();
+    for(int i=0;i<frames;i++)update(210+i/60d);
+    var allocated=GC.GetAllocatedBytesForCurrentThread()-initial;
+    var elapsed=System.Diagnostics.Stopwatch.GetElapsedTime(start);
+    Check(host.PlayerEnumerations==0&&host.GaugeReads==host.ObjectReads&&host.GaugeReads>900,"LB sampling never scans enemies with an empty gauge");
+    Console.WriteLine($"LB pending {frames} ticks: {allocated} B, {elapsed.TotalMilliseconds:F2} ms, {host.GaugeReads} gauge reads, {host.PlayerEnumerations} scans");
 }
 foreach(var kind in new[]{"count","recommendation","kuzushi"})
 {
@@ -487,6 +539,7 @@ sealed class Host
     public List<string> ChatTexts = [];
     public bool Dead;
     public bool FeedbackTargetPresent;
+    public bool TargetSelected;
     public System.Numerics.Vector3 FeedbackTargetPosition=new(9,1,2);
     public bool DutyStarted;
     public IFramework Framework { get; }
@@ -563,6 +616,7 @@ sealed class Host
                 return PlayerAvailable ? player ??= Stub(method.ReturnType, "player") : null;
             case "IsValid": ValidityReads++; return true;
             case "get_Item": return FeedbackTargetPresent&&(int)args[0]! ==37?Stub(method.ReturnType,"feedbackTarget"):null;
+            case "get_Target": return TargetSelected ? Stub(method.ReturnType,"feedbackTarget") : null;
             case "get_Position": return role=="feedbackTarget"?FeedbackTargetPosition:System.Numerics.Vector3.Zero;
             case "get_GameObjectId": return role=="feedbackTarget"?500UL:123UL;
             case "get_EntityId": return role=="feedbackTarget"?500u:123u;

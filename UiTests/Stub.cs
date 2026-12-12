@@ -15,6 +15,7 @@ public unsafe class UiStub : DispatchProxy
     public static bool NearTopEdge;
     public static bool RingAcrossViewport;
     public static System.Numerics.Vector3 PlayerPosition;
+    public static int PositionReads, RadiusReads;
     public static List<System.Numerics.Vector3>? ProjectedRange;
     public static List<ImFontPtr> Fonts = [];
     public static List<GCHandle> Pins = [];
@@ -28,14 +29,14 @@ public unsafe class UiStub : DispatchProxy
             case "get_Item": return Pvp?Create<Dalamud.Game.ClientState.Objects.Types.IGameObject,UiStub>():null;
             case "get_LocalPlayer": return Pvp?Create<Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter,UiStub>():null;
             case "IsValid": return true;
-            case "get_Position": return PlayerPosition;
+            case "get_Position": PositionReads++; return PlayerPosition;
             case "get_ClassJob": return new Lumina.Excel.RowRef<Lumina.Excel.Sheets.ClassJob>(null!,Rules.SamuraiJob,null);
             case "get_GameObjectId": return 1UL;
             case "get_EntityId": return 1U;
             case "get_CurrentHp": return 10000U;
             case "get_MaxHp": return 50000U;
             case "get_CurrentMp": return 4000U;
-            case "get_HitboxRadius": return .5f;
+            case "get_HitboxRadius": RadiusReads++; return .5f;
             case "WorldToScreen":
                 var pos=(System.Numerics.Vector3)args![0]!;
                 ProjectedRange?.Add(pos);

@@ -120,11 +120,93 @@ internal static unsafe class Program
    actors.Add(new(new(3,3,3,new(9,0,0),true,true),10000,50000,.5f,true,false,1,1,0,false,false,2000,true));
    actors.Add(new(new(4,4,4,new(-4,0,0),true,true),15000,50000,.5f,false,true,2,0,0,false,false,0,false));
    UiStub.Config.Support.BestLine=true;
+   // The UI host skips framework dispatch. Enable the same gates as a live PvP snapshot.
+   Set("monitorRequested",true);
+   Set("supportOverlayRequested",true);
+   Set("visualWithLb",true);
    Set("fullLb",true);
    Set("currentObservation",actors[0]);Set("recommended",actors[0].Actor);Set("trackedAlly",4UL);Set("nearbyEnemies",2);Set("nearbyAllies",1);Set("guardReady",true);Set("chiten",3f);
    Set("supportAt",System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency);
    for(int i=0;i<2;i++){ImGui.NewFrame();Call("DrawSupportOverlay");ImGui.Render();}
+   if(ImGui.GetDrawData().TotalVtxCount==0)throw new Exception("Empty support overlay");
    Renderer.Render(ImGui.GetDrawData(),textures,Path.Combine(output,"support-hud-ja.bmp"));
+   if(args.Contains("--measure-hud"))
+   {
+    var drawHud=type.GetMethod("DrawSupportOverlay",BindingFlags.NonPublic|BindingFlags.Instance)!.CreateDelegate<Action>(plugin);
+    var options=UiStub.Config.Support;
+    options.Features=[31,41,56,61,62,67,69,74,84,85,96,97];
+    options.Sound=false;
+    actors.Clear();
+    for(int i=0;i<72;i++)
+    {
+     var enemy=i<48;
+     var id=(uint)(i+2);
+     actors.Add(new(new(i+2,id,id,new(i%12-6,0,i/12-3),true,true),i>=68?5000u:50000u,50000,.5f,
+         enemy,!enemy,1,i<6?8:0,0,false,false,0,false));
+    }
+    Set("trackedAlly",actors[50].Actor.ObjectId);
+    Set("recommended",actors[0].Actor);
+    Set("focusedEnemy",actors[15]);
+    Set("currentObservation",actors[0]);
+    const int samples=1200;
+    long bytes=0,ticks=0;
+    UiStub.ProjectedRange=[];
+    for(int frame=-240;frame<samples;frame++)
+    {
+     if(frame%12==0)Set("supportAt",System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency);
+     if(frame==0)UiStub.PositionReads=UiStub.RadiusReads=0;
+     UiStub.ProjectedRange.Clear();
+     ImGui.NewFrame();
+     var start=System.Diagnostics.Stopwatch.GetTimestamp();
+     var allocated=GC.GetAllocatedBytesForCurrentThread();
+     drawHud();
+     if(frame>=0)
+     {
+      bytes+=GC.GetAllocatedBytesForCurrentThread()-allocated;
+      ticks+=System.Diagnostics.Stopwatch.GetTimestamp()-start;
+     }
+     ImGui.Render();
+     if(UiStub.ProjectedRange.Count!=16)throw new Exception($"HUD projections: {UiStub.ProjectedRange.Count}");
+    }
+    Console.WriteLine($"HUD {samples} frames: {bytes/samples} B/frame, {ticks*1e6/System.Diagnostics.Stopwatch.Frequency/samples:F2} us/frame, position/radius reads {UiStub.PositionReads}/{UiStub.RadiusReads}");
+    if(UiStub.PositionReads!=samples || UiStub.RadiusReads!=samples)
+        throw new Exception("Crowded HUD should read only one origin and hitbox per frame");
+    Renderer.Render(ImGui.GetDrawData(),textures,Path.Combine(output,"crowd-hud.bmp"));
+    void CheckDraw(int expected)
+    {
+     UiStub.ProjectedRange!.Clear();
+     ImGui.NewFrame();
+     drawHud();
+     ImGui.Render();
+     if(UiStub.ProjectedRange.Count!=expected)throw new Exception($"Expected {expected} projections, got {UiStub.ProjectedRange.Count}");
+    }
+    Set("trackedAlly",0UL);
+    CheckDraw(15);
+    Set("trackedAlly",actors[51].Actor.ObjectId);
+    CheckDraw(16);
+    if(!UiStub.ProjectedRange.Contains(actors[51].Actor.Position+System.Numerics.Vector3.UnitY*3))
+        throw new Exception("Tracking changed between samples but label did not move");
+    actors[0]=actors[0] with {OwnKuzushi=.1f};
+    Set("supportAt",System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency-.2);
+    CheckDraw(12);
+    options.Features=[33,39,46,48,79];
+    var time=System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
+    Set("supportAt",time);
+    Set("visualWithLb",false);
+    foreach(var (id,priority) in new[]{(39,2),(33,2),(46,10),(48,5)})Call("Alert",id,true,time,priority,true);
+    CheckDraw(0);
+    var rows=(List<string>)type.GetField("hudRows",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(plugin)!;
+    void CheckRows(params int[] ids)
+    {
+     if(!rows.SequenceEqual(ids.Select(id=>"! "+FeatureCatalog.Name(id,"ja"))))
+        throw new Exception("HUD alert priority, stable ties or row limit changed");
+    }
+    CheckRows(46,48,39);
+    options.Features.Remove(79);
+    CheckDraw(0);
+    CheckRows(33,39,46);
+    UiStub.ProjectedRange=null;
+   }
    var visual=(ZantetsukenVisualState)type.GetField("commandVisuals",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(plugin)!;
    var now=System.Diagnostics.Stopwatch.GetTimestamp()/(double)System.Diagnostics.Stopwatch.Frequency;
    UiStub.Config.Support.CommandMarker=UiStub.Config.Support.ConfirmedRing=true;
