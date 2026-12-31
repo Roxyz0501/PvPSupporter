@@ -54,6 +54,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly HistoryFilesView historyFiles;
     private static readonly PluginDependency[] PluginDependencies = [];
     private readonly StandardPluginInfo pluginInfo = new(PluginDependencies);
+    private readonly StandardPluginCommands commandsTab = CreateCommandsTab();
     private bool persistenceNotice;
     private uint trackedOwner;
     private long drawnLines;
@@ -427,7 +428,7 @@ public sealed partial class Plugin : IDalamudPlugin
     {
         if (disposed || open) return;
         historyFiles.Invalidate();
-        fonts ??= new LocalizedFonts(pi.UiBuilder.FontAtlas);
+        fonts ??= new LocalizedFonts(pi.UiBuilder.FontAtlas, commandsTab);
         open = true;
         pi.UiBuilder.Draw += DrawSettingsWindow;
     }
@@ -476,7 +477,8 @@ public sealed partial class Plugin : IDalamudPlugin
                 var language = config.Language ?? "en";
                 StandardPluginTabs.DrawStandardTrailingTabs(T("Settings"), "Settings", DrawSettings,
                     T("LanguageSettings"), DrawLanguage, T("Support"), DrawSupport,
-                    StandardPluginInfo.Title(language), PluginDependencies.Length == 0 ? null : DrawPluginInfo);
+                    StandardPluginInfo.Title(language), PluginDependencies.Length == 0 ? null : DrawPluginInfo,
+                    commandsLabel: StandardPluginCommands.Title(language), drawCommands: DrawCommands);
                 ImGui.EndTabBar();
             }
         }
@@ -486,6 +488,7 @@ public sealed partial class Plugin : IDalamudPlugin
     }
 
     private void DrawPluginInfo() => pluginInfo.Draw(pi, config.Language ?? "en");
+    private void DrawCommands() => commandsTab.Draw(config.Language ?? "en");
 
     private void DrawSettings()
     {

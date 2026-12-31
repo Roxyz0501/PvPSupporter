@@ -1,14 +1,16 @@
 using Dalamud;
 using Dalamud.Interface.ManagedFontAtlas;
+using Roxyz0501.Dalamud.CommonUi;
 
 namespace KuzushiBeacon;
 
 internal sealed class LocalizedFonts : IDisposable
 {
     private readonly IFontHandle[] fonts;
-    public LocalizedFonts(IFontAtlas atlas)
+    public LocalizedFonts(IFontAtlas atlas, StandardPluginCommands commandsTab)
     {
-        var glyphs = (Loc.FontText + CommandFeedback.FontText + HistoryFilesView.FontText + FeatureCatalog.FontText + SupportGlyphs.Text + new string(Enumerable.Range(32, 95).Select(x => (char)x).ToArray())).ToGlyphRange();
+        var commands = string.Concat(Loc.Languages.Select(language => commandsTab.GetFontText(language.Code)));
+        var glyphs = (Loc.FontText + commands + CommandFeedback.FontText + HistoryFilesView.FontText + FeatureCatalog.FontText + SupportGlyphs.Text + new string(Enumerable.Range(32, 95).Select(x => (char)x).ToArray())).ToGlyphRange();
         fonts = Enumerable.Range(0, 4).Select(face => atlas.NewDelegateFontHandle(step => step.OnPreBuild(tk =>
             tk.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,
                 new SafeFontConfig { SizePx = 17, FontNo = face, GlyphRanges = glyphs })))).ToArray();

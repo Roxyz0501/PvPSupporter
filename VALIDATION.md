@@ -1,3 +1,10 @@
+# 1.1.0.20 - Command reference and installer text
+
+- Verified all 13 registered command names against the command table. The 22 inputs include three explicit `auto` forms, `clear`, range examples and mute duration examples. No new command handler or change to the target and action logic.
+- UiTests switched the production ImGui window across all seven languages with a Noto Sans CJK atlas. Checked glyphs, localized titles, tab order, a translated description and one subcommand column. No external dependencies are defined, so the Information tab was absent. The test clicked all 22 copy icons per language. All 154 captured inputs matched, including spaces, with no framework dispatch. The clipboard callback used test memory only.
+- 1,204 managed checks, 162 host checks, 2,791 Ledger checks and 503 standard UI frames passed alongside the command tab tests. Release build with 0 warnings and 0 errors. The three common UI sources match the templates byte for byte. All eight ZIP entries checked. The packaged manifest matches the source for identity, version, API level, links, Punchline and Description.
+- No live game installation, PvP actions or operating system clipboard access were part of this test.
+
 # 1.1.0.19 - PvP observation and HUD cost (2026-12-12)
 
 Compared 1.1.0.18 and 1.1.0.19 in Release with tiered compilation disabled. Measurements include the managed Dalamud service doubles, so byte counts include proxy calls. Elapsed times are sample runs on this host. Live game CPU, FPS and latency were not measured.

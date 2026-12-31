@@ -26,7 +26,6 @@ public sealed partial class Plugin
             }
             for(int group=0;group<8;group++)
                 Item(group,group==2?L("ジョブ設定","Job settings"):FeatureCatalog.Group(group,config.Language));
-            Item(9,L("コマンド一覧・コピー","Commands / copy"));
             Item(8,L("戦績・キルログ","KDA / kill feed"));
 
         }
@@ -46,47 +45,9 @@ public sealed partial class Plugin
                 }
             }
             else if(selectedSettingsPage<8)DrawFeatureGroup(selectedSettingsPage);
-            else if(selectedSettingsPage==8)DrawLedgerSettings();
-            else DrawCommandReference();
+            else DrawLedgerSettings();
         }
         ImGui.EndChild();
-    }
-    private void DrawCommandReference()
-    {
-        ImGui.TextWrapped(L("各ボタンでコマンドだけをコピーします。コピーでは実行しません。射程・除外条件は対象選択、斬鉄剣はジョブ設定、ミュート時間は通知・表示で変更できます。敵選択は近接・タンク3m、遠隔・ヒーラー20mが上限です。", "Each button copies a command without executing it. Configure ranges and filters in Targeting, LB in Job settings, and mute duration in Alerts. Enemy selection is capped at 3m for melee/tanks and 20m for ranged/healers."));
-        ImGui.Separator();
-        CopyCommand(L("設定","Settings"),"/pvpsupporter");
-        CopyCommand(L("旧設定コマンド","Legacy settings"),"/kuzushibeacon");
-        ImGui.Separator();
-        CopyCommand(L("最低HP：ジョブ別","Lowest HP: job range"),"/pvplowhp");
-        CopyCommand(L("最低HP：自動","Lowest HP: auto"),"/pvplowhp auto");
-        CopyCommand(L("最低HP：3m","Lowest HP: 3m"),"/pvplowhp3");
-        CopyCommand(L("最低HP：5m","Lowest HP: 5m"),"/pvplowhp5");
-        CopyCommand(L("最低HP：20m","Lowest HP: 20m"),"/pvplowhp20");
-        CopyCommand(L("最低HP：射程指定例","Lowest HP: custom range"),"/pvplowhp 5");
-        CopyCommand(L("最寄りの敵","Nearest enemy"),"/pvpnearest");
-        CopyCommand(L("最寄り：射程指定例","Nearest: custom range"),"/pvpnearest 20");
-        ImGui.Separator();
-        CopyCommand(L("最低HPの味方","Lowest HP ally"),"/pvpally");
-        CopyCommand(L("味方：射程指定例","Ally: custom range"),"/pvpally 20");
-        CopyCommand(L("選択中の味方を追跡","Track selected ally"),"/pvptrack");
-        CopyCommand(L("味方の追跡を解除","Clear tracked ally"),"/pvptrack clear");
-        CopyCommand(L("追跡味方の対象を選択","Assist tracked ally"),"/pvpassist");
-        ImGui.Separator();
-        CopyCommand(L("侍：最適対象を選択","Samurai: select best target"),"/pvpztarget");
-        CopyCommand(L("侍：対象選択と斬鉄剣","Samurai: select and use LB"),"/kuzushizantetsuken");
-        ImGui.Separator();
-        CopyCommand(L("通知音を一時ミュート","Mute notifications"),"/pvpmute");
-        CopyCommand(L("通知音を60秒ミュート","Mute for 60 seconds"),"/pvpmute 60");
-        CopyCommand(L("ミュート解除","Unmute"),"/pvpmute 0");
-    }
-    private void CopyCommand(string title,string command)
-    {
-        ImGui.PushID(command);
-        if(ImGui.Button(L("コピー","Copy")))ImGui.SetClipboardText(command);
-        ImGui.SameLine();ImGui.TextUnformatted(command);
-        ImGui.TextWrapped(title);
-        ImGui.PopID();
     }
     private void DrawLedgerSettings()
     {
@@ -103,7 +64,7 @@ public sealed partial class Plugin
         ImGui.TextUnformatted(FeatureCatalog.Group(group,config.Language));
         ImGui.TextWrapped(group switch
         {
-            0=>L("最低HP・最寄り・味方への対象変更で使う射程と除外条件です。コマンドは一覧ページからコピーできます。","Ranges and filters for lowest-HP, nearest and friendly targeting. Copy commands from the command page."),
+            0=>L("最低HP・最寄り・味方への対象変更で使う射程と除外条件です。入力は上部の「コマンド」タブからコピーできます。","Set ranges and filters for enemy and ally selection. Copy inputs from the Commands tab above."),
             2=>L("自分が付けた崩しの表示、LBの通知、斬鉄剣の対象選択条件を調整します。","Configure your Kuzushi highlights, LB alerts and Zantetsuken target conditions."),
             _=>L("必要な表示・通知だけをオンにできます。詳しい動作や見た目は下の設定で調整します。","Enable the displays and alerts you need. Adjust their behavior and appearance below.")
         });
@@ -354,7 +315,7 @@ public sealed partial class Plugin
         if(supportAt==0||now-supportAt>(On(98)?S.StaleSeconds:2))return;
         var player=objects.LocalPlayer;
         if(player==null||!player.IsValid())return;
-        fonts??=new LocalizedFonts(pi.UiBuilder.FontAtlas);
+        fonts??=new LocalizedFonts(pi.UiBuilder.FontAtlas, commandsTab);
         using var font=fonts.Push(config.Language);
         var draw=ImGui.GetForegroundDrawList();
         var good=ImGui.ColorConvertFloat4ToU32(S.GoodColor);var bad=ImGui.ColorConvertFloat4ToU32(S.BadColor);var other=ImGui.ColorConvertFloat4ToU32(S.OtherColor);

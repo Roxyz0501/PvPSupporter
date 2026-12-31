@@ -11,6 +11,8 @@ public unsafe class UiStub : DispatchProxy
     public static Configuration Config = new() { Language = "ja" };
     public static string Directory = "";
     public static int Saves, Removes;
+    public static readonly HashSet<string> Commands = [];
+    public static int FrameworkCalls;
     public static bool Pvp;
     public static bool NearTopEdge;
     public static bool RingAcrossViewport;
@@ -24,7 +26,7 @@ public unsafe class UiStub : DispatchProxy
     {
         switch (method!.Name)
         {
-            case "RunOnFrameworkThread": return Task.CompletedTask;
+            case "RunOnFrameworkThread": FrameworkCalls++; return Task.CompletedTask;
             case "get_IsLoggedIn": case "get_IsPvPExcludingDen": return Pvp;
             case "get_Item": return Pvp?Create<Dalamud.Game.ClientState.Objects.Types.IGameObject,UiStub>():null;
             case "get_LocalPlayer": return Pvp?Create<Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter,UiStub>():null;
@@ -50,7 +52,7 @@ public unsafe class UiStub : DispatchProxy
             case "GetPluginConfig": return Config;
             case "GetPluginConfigDirectory": return Directory;
             case "SavePluginConfig": Saves++; return null;
-            case "AddHandler": return true;
+            case "AddHandler": return Commands.Add((string)args![0]!);
             case "RemoveHandler": Removes++; return true;
             case "get_UiBuilder": case "get_FontAtlas": return Create(method.ReturnType, typeof(UiStub));
             case "get_BuildStep": return FontAtlasBuildStep.PreBuild;

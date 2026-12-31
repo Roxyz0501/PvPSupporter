@@ -1,6 +1,6 @@
 # PvP Supporter
 
-PvP向けの対象選択・崩し/斬鉄剣・攻撃機会・生存・味方の支援と、戦績記録をまとめたDalamudプラグイン。作者 **Roxyz0501**、API 15、**1.1.0.19**。
+PvP向けの対象選択・崩し/斬鉄剣・攻撃機会・生存・味方の支援と、戦績記録をまとめたDalamudプラグイン。作者 **Roxyz0501**、API 15、**1.1.0.20**。
 
 旧名はKuzushi Beaconです。GitHubリポジトリは [Roxyz0501/PvPSupporter](https://github.com/Roxyz0501/PvPSupporter) に改名しました。内部IDは `KuzushiBeacon` のままで、保存設定と旧コマンドを引き続き使えます。公開プレビューです。自動テストと描画検証を行っていますが、実ゲーム内の操作・検知・実負荷は未検証です。
 
@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/Roxyz0501/DalamudPluginRepo/main/repo.json
 
 ## 対象選択コマンド
 
-通常のゲームマクロに1行ずつ記述できます。
+上部の「設定」の右にある「コマンド」を開き、行の右端にある用紙の記号を押すと、スラッシュから引数までをコピーできます。コピーしただけでは実行されません。通常のゲームマクロに1行ずつ貼り付けて使えます。
 
 | コマンド | 動作 |
 | --- | --- |
@@ -24,13 +24,13 @@ https://raw.githubusercontent.com/Roxyz0501/DalamudPluginRepo/main/repo.json
 | `/pvplowhp 3`、`/pvplowhp 5`、`/pvplowhp 20` | 指定した射程で選択。1〜20mを指定可能。近接・タンクは最大3mに制限 |
 | `/pvplowhp3`、`/pvplowhp5`、`/pvplowhp20` | 固定射程の別名 |
 | `/pvpnearest [auto\|距離]` | 射程内で最寄りの生存・選択可能な敵 |
-| `/pvpally [距離]` | 射程内で最低HPの味方。初期20m |
+| `/pvpally [auto\|距離]` | 射程内で最低HPのパーティ・アライアンスメンバー。省略またはautoで味方の設定射程を使用。初期20m |
 | `/pvptrack` | 現在選択している味方を追跡対象にする |
 | `/pvptrack clear` | 追跡解除 |
 | `/pvpassist` | 追跡する味方が狙う、観測できた敵へ切替 |
 | `/pvpztarget` | LB満タン時、斬鉄剣の推奨対象へ切替のみ |
 | `/kuzushizantetsuken` | LB満タン時、推奨対象へ切替→通常の斬鉄剣実行要求 |
-| `/pvpmute [秒]` | 通知音の一時ミュート。省略60秒、0で解除 |
+| `/pvpmute [秒]` | 通知音の一時ミュート。省略時は設定した時間（初期60秒）、最大3600秒、0で解除 |
 
 初期値は **近接・タンク3m／遠隔・ヒーラー20m**。設定で変更できます。旧設定の最低HP射程は近接側に引き継ぎます。最低HPは割合ではなく現在HP実数です。同値は距離、さらに同値なら対象IDで決定します。距離は自分と相手の当たり判定半径を考慮した3D距離です。
 
@@ -99,7 +99,7 @@ Ledger履歴は最大1000試合/365日/128MiB、詳細1件1MiB、表示25件/ペ
 
 操作経路の参考: [ActionManager](https://github.com/aers/FFXIVClientStructs/blob/main/FFXIVClientStructs/FFXIV/Client/Game/ActionManager.cs)、投影の参考: [Dalamud GameGui](https://github.com/goatcorp/Dalamud/blob/master/Dalamud/Game/Gui/GameGui.cs)。統合元と受信レイアウトの著作権表記は `NOTICE`、`Ledger-LICENSE.txt`、`PvpStats-LICENSE.txt` に保持しています。
 
-上部タブは「PvP Supporter」「設定」「言語設定」「支援」。PvP Supporter内だけに左側メニューを表示します。「コマンド一覧・コピー」から機能別にコピーできます（コピーのみで実行しません）。コマンドの有無を切り替える設定はなく、射程・除外条件・最低人数・ミュート既定時間などの挙動を設定します。プラグイン全体の無効化、PvP・生存条件、連打抑制、検証モードは維持します。
+上部タブは「PvP Supporter」「履歴ファイル」「設定」「コマンド」「言語設定」「支援」の順です。外部プラグインへの依存はなく、「情報」は表示されません。PvP Supporter内だけに左側メニューを表示します。射程・除外条件・最低人数・ミュート既定時間などの挙動を設定できます。
 
 敵選択の射程上限は近接・タンク3m、遠隔・ヒーラー20m、味方選択は20m。固定距離コマンドもジョブ上限を超えません。既存の上限超過設定は読み込み時に補正します。周辺の集計距離・描画距離・巻き込み半径は別設定です。
 

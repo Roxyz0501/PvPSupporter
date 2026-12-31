@@ -21,6 +21,9 @@ internal static unsafe class Program
    var glyphs=(string)type.Assembly.GetType("KuzushiBeacon.SupportGlyphs")!.GetField("Text")!.GetRawConstantValue()!;
    glyphs+=(string)type.Assembly.GetType("KuzushiBeacon.HistoryFilesView")!.GetProperty("FontText")!.GetValue(null)!;
    glyphs+=(string)type.Assembly.GetType("KuzushiBeacon.CommandFeedback")!.GetProperty("FontText")!.GetValue(null)!;
+   var commands=type.GetField("commandsTab",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(plugin)!;
+   foreach(var language in Loc.Languages)
+    glyphs+=(string)commands.GetType().GetMethod("GetFontText")!.Invoke(commands,[language.Code])!;
    foreach(var language in Loc.Languages)
     foreach(var key in new[]{"CommandMarker","CommandMarkerHelp","ConfirmedRing","ConfirmedRingHelp","FeedbackColor","FeedbackSize","FeedbackHeight","FeedbackDuration","FeedbackWidth","CommandRingUnavailable"})glyphs+=Loc.Get(language.Code,key);
    foreach(var f in UiStub.Fonts)foreach(var ch in glyphs.Distinct())
@@ -93,14 +96,16 @@ internal static unsafe class Program
    foreach(var language in new[]{"ja","en"})
    {
     UiStub.Config.Language=language;
-    for(int page=0;page<10;page++)
+    for(int page=0;page<9;page++)
     {
      type.GetField("selectedSettingsPage",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(plugin,page);
      for(int f=0;f<2;f++){ImGui.NewFrame();Call("DrawSettingsWindow");ImGui.Render();frames++;}
      if(ImGui.GetDrawData().TotalVtxCount==0)throw new Exception("Empty navigation page");
-     if(page is 2 or 9)Renderer.Render(ImGui.GetDrawData(),textures,Path.Combine(output,"page-"+page+"-"+language+".bmp"));
+     if(page==2)Renderer.Render(ImGui.GetDrawData(),textures,Path.Combine(output,"page-"+page+"-"+language+".bmp"));
     }
    }
+   CommandTabTests.Run(() => Call("DrawSettingsWindow"), code =>
+       Renderer.Render(ImGui.GetDrawData(), textures, Path.Combine(output, $"commands-{code}.bmp")));
    var historyView=type.GetField("historyFiles",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(plugin)!;
    foreach(var language in new[]{"ja","en","de","fr","ko","zh-Hans","zh-Hant"})
    {
@@ -276,7 +281,7 @@ internal static unsafe class Program
    }
    UiStub.Pvp=false;
    if(UiStub.Saves!=0)throw new Exception("Unchanged UI must not save");
-   Console.WriteLine($"PASS {frames+12} headless production UI frames; 8 categories on/off, all feature tooltips and 10 sidebar pages in Japanese and English; zero unchanged config writes.");
+   Console.WriteLine($"PASS {frames+12} headless production UI frames; 8 categories on/off, all feature tooltips and 9 sidebar pages in Japanese and English; zero unchanged config writes.");
   }
   ImGui.DestroyContext();foreach(var pin in UiStub.Pins)pin.Free();
  }
