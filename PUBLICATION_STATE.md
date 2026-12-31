@@ -1,3 +1,10 @@
+## 2027-01-01 - PvP Supporter 1.1.0.20
+
+- [Source](https://github.com/Roxyz0501/PvPSupporter/commit/d473462e70be3b34633a2e5b58903bc9a554e191), [Release](https://github.com/Roxyz0501/PvPSupporter/releases/tag/v1.1.0.20), [ZIP](https://github.com/Roxyz0501/PvPSupporter/releases/download/v1.1.0.20/KuzushiBeacon-1.1.0.20.zip). Anonymous repository, icon and ZIP returned HTTP 200. The public ZIP matched all 235332 bytes and all eight entries, including the tested DLL. ZIP SHA-256 `6233CC10FCCF6D0D093C73F6C83BD0113CC800B0FA385AD26294FB6939BB9EB7`.
+- Replaced the sidebar copy page with the canonical Commands tab immediately after Settings. All three common UI files match the templates. No external plugin dependencies, so Information stays hidden. The public DLL contains 13 command roots, 22 inputs, one subcommand level and 154 localized descriptions.
+- Clean Release build, zero warnings and errors. Passed 1,204 managed checks, 162 host checks, 2,791 Ledger checks, 503 standard UI frames and all 154 headless ImGui copy clicks across seven languages. Live game installation and PvP were not tested.
+- [Shared index](https://github.com/Roxyz0501/DalamudPluginRepo/commit/6ce564117f9d9c3e3b56c83f9d3517c483682028) updated eight fields of KuzushiBeacon only, preserving all 24 other entries from parent `e74b4fcef00b62bc95eb0ef6e664862fe1de6457`. Source, ZIP, committed index and the regular public main index agree on version, bilingual Punchline and Description. Verified the install, update and testing URLs.
+
 ## 2026-12-12 - PvP Supporter 1.1.0.19
 
 - Release https://github.com/Roxyz0501/PvPSupporter/releases/tag/v1.1.0.19 at 719126fdbdbf1f34331133907e76f77b2cb6a1d2. Anonymous ZIP, DLL, manifest, eight entries, repository and PNG verified. ZIP 229153 bytes, SHA256 75EF96025F8B1483D9E2A327B9E4D71ED50C2117A88FF0170AEE21F8C7AEDE6C.
